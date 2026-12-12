@@ -88,7 +88,7 @@ const parse=s=>{const o=new Set();String(s||'').split(/[,،\s]+/).forEach(t=>{co
 const comp=s=>{const a=[...s].sort((x,y)=>x-y),o=[];for(let i=0;i<a.length;){let j=i;while(a[j+1]==a[j]+1)j++;o.push(j>i?a[i]+'-'+a[j]:a[i]);i=j+1}return o.join(',')};
 let nx=1;const mk=(name,g,o={})=>({id:nx++,name,g,set:0,sex:'m',amb:0,max:8,h48:0,days:{},prev:'',...o});
 const all=()=>({1:'1-31',2:'1-31'}),opd=()=>({3:'1-31'});
-const S={st:[{id:1,n:'دانش‌اصفهان',t:'b'},{id:2,n:'حجیب',t:'b'},{id:3,n:'اپراتوری',t:'o'}],cur:2,sst:2,G:{},hl:{thu:1,fri:1,hol:1},fillSet:0,inbox:[],tab:'gen',view:'m',stab:'l',pub:1,hol:'',me:'',dr:{},nu:{g:'n',sex:'m',set:0},
+const S={st:[{id:1,n:'دانسفهان',t:'b'},{id:2,n:'حجیب',t:'b'},{id:3,n:'اپراتوری',t:'o'}],cur:2,sst:2,G:{},hl:{thu:1,fri:1,hol:1},fillSet:0,inbox:[],tab:'gen',view:'m',stab:'l',pub:1,hol:'',me:'',dr:{},nu:{g:'n',sex:'m',set:0},
 P:[...['منوچهر پورمند','یحیی اقاعلی','روح الله صفیعی'].map(n=>mk(n,'n',{amb:2,max:10})),]};
 let M={},arc={};try{arc=JSON.parse(localStorage.getItem('arc')||'{}')}catch(e){}
 const st=id=>S.st.find(s=>s.id==(id||S.cur)),gp=id=>S.P.find(p=>p.id==id),nm=id=>gp(id)?gp(id).name:'',sl=sid=>st(sid).t=='o'?SO:SB;
@@ -183,7 +183,7 @@ async function sub(){const d={};for(const k in S.dr)if(S.dr[k])d[k]=S.dr[k];cons
  try{await api('submissions',{m:'POST',h:{Prefer:'return=minimal'},b:{name:S.me,grade:p?p.g:S.nu.g,sex:p?p.sex:S.nu.sex,is_set:!!(p?p.set:S.nu.set),month:S.dm.y+'-'+String(S.dm.m).padStart(2,'0'),days:d,is_new:!p}});S.dr={};msg('درخواست شما ثبت شد و برای مدیر ارسال گردید.');render()}catch(e){msg('خطا در ارسال: '+e.message)}}
 function vStaff(){let h=`<header>${LOGO}<div><h1>جمعیت هلال احمر شهرستان بوئین زهرا</h1><small>ورود پرسنل</small></div></header>`;
  if(S.err)h+=`<div class="card star">خطا در اتصال: ${S.err}</div>`;
- if(!S.me)return h+`<div class="card" style="text-align:center"><h2>خوش آمدید</h2><div class="bar" style="justify-content:center"><input id="sn" placeholder="نام و نام خانوادگی"><input placeholder="کد ملی" inputmode="numeric"><button onclick="if($('sn').value.trim()){S.me=nz($('sn').value);render()}">ورود</button></div></div><p style="text-align:center"><a href="#" onclick="goAdmin();return false">ورود مدیر</a></p>`;
+ if(!S.me)return h+`<div class="card" style="text-align:center"><h2>خوش آمدید</h2><div class="bar" style="justify-content:center"><input id="sn" placeholder="نام و نام خانوادگی"><button onclick="if($('sn').value.trim()){S.me=nz($('sn').value);render()}">ورود</button></div></div><p style="text-align:center"><a href="#" onclick="goAdmin();return false">ورود مدیر</a></p>`;
  const p=(S.ros||[]).find(x=>nz(x.name)==nz(S.me));
  h+=`<div class="card"><b>${S.me}</b> <button class="g" onclick="S.me='';render()">خروج</button></div><div class="tabs"><button class="${S.stab=='l'?'':'g'}" onclick="stab('l')">لیست کشیک</button><button class="${S.stab=='d'?'':'g'}" onclick="stab('d')">اعلام روزهای ماه بعد</button></div>`;
  if(S.stab=='d')return h+vDecl(p);
