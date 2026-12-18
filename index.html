@@ -99,6 +99,9 @@ const rc=d=>{const w=wd(d);return(S.hl.thu&&w==5)||(S.hl.fri&&w==6)||(S.hl.hol&&
 const prevOff=p=>[...parse(p.prev)].map(n=>n-M.pl);
 const days=(pid,sid)=>{const s=new Set(),G=S.G[sid]||{};for(const d in G)if(Object.values(G[d]).includes(pid))s.add(+d);return s};
 const othDays=(pid,sid)=>{const s=new Set();S.st.forEach(x=>{if(x.id!=sid)days(pid,x.id).forEach(d=>s.add(d))});return s};
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]),nme=id=>esc(nm(id)),sn=id=>esc((st(id)||{n:id}).n);
+const monName=k=>k&&/^\d{4}-\d{2}$/.test(k)?MN[+k.split('-')[1]-1]+' '+fa(k.split('-')[0]):esc(k||'');
+function ask(t,yes,cb){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box"><p>${t}</p><div class="bar" style="justify-content:center"><button id="ay">${yes}</button><button class="g" id="an">انصراف</button></div></div>`;document.body.append(m);m.querySelector('#ay').onclick=()=>{m.remove();cb()};m.querySelector('#an').onclick=()=>m.remove()}
 function msg(t){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box"><p>${t}</p><button onclick="this.closest('.modal').remove()">باشه</button></div>`;document.body.append(m)}
 function cal(init,cb){let sel=parse(init),mode='t',rs=null;const m=document.createElement('div');m.className='modal';document.body.append(m);
  const draw=()=>{m.innerHTML=`<div class="box"><b>${MN[M.m-1]} ${fa(M.y)}</b><div class="bar" style="justify-content:center;margin-top:8px"><button id="mt" class="${mode=='t'?'':'g'}">تکی</button><button id="mr" class="${mode=='r'?'':'g'}">بازه</button></div>
@@ -106,89 +109,117 @@ function cal(init,cb){let sel=parse(init),mode='t',rs=null;const m=document.crea
  <div class="cg">${WS.map(w=>`<i>${w}</i>`).join('')}${'<span></span>'.repeat(M.f)}${Array.from({length:M.len},(_,i)=>i+1).map(d=>`<b data-d="${d}" class="${off(d)?'f':''} ${sel.has(d)?'s':''}">${fa(d)}</b>`).join('')}</div>
  <div class="bar" style="justify-content:center"><button id="ok">تایید</button><button id="cl" class="g">پاک کردن</button></div></div>`};
  m.onclick=e=>{const t=e.target,d=+t.dataset.d;if(d){if(mode=='t')sel.has(d)?sel.delete(d):sel.add(d);else if(rs==null){rs=d;sel.add(d)}else{for(let i=Math.min(rs,d);i<=Math.max(rs,d);i++)sel.add(i);rs=null}draw()}else if(t.id=='mt'){mode='t';draw()}else if(t.id=='mr'){mode='r';rs=null;draw()}else if(t.id=='cl'){sel.clear();draw()}else if(t.id=='ok'){cb(comp(sel));m.remove()}else if(t==m)m.remove()};draw()}
-function gen(sid){const t=st(sid).t,N=M.len,Hs=H(),C={},AV={},OT={},own={},rs={};
- S.P.forEach(p=>{C[p.id]=0;AV[p.id]=parse(p.days[sid]);OT[p.id]=othDays(p.id,sid);own[p.id]=new Set(prevOff(p))});
+// سهم منصفانه: هر نفر به نسبت تعداد روزهایی که اعلام کرده شیفت می‌گیرد (با رعایت سقف)
+const MW=0.5; // ضریب امدادگر نسبت به نجاتگر (امدادگر حدود نصف نجاتگر شیفت می‌گیرد)
+function share(pool,slots,R,cap){const T={};pool.forEach(p=>T[p.id]=0);let rest=pool.filter(p=>cap(p)>0&&R[p.id]>0),left=slots;
+ while(rest.length&&left>0){const tot=rest.reduce((a,p)=>a+R[p.id],0),over=rest.filter(p=>left*R[p.id]/tot>=cap(p));
+  if(!over.length){rest.forEach(p=>T[p.id]=left*R[p.id]/tot);break}
+  over.forEach(p=>{T[p.id]=cap(p);left-=cap(p)});rest=rest.filter(p=>!over.includes(p))}return T}
+function gen(sid){const t=st(sid).t,N=M.len,Hs=H(),C={},Cs={},AV={},OT={},own={},rs={},R={};
+ S.P.forEach(p=>{C[p.id]=0;Cs[p.id]=0;AV[p.id]=new Set([...parse(p.days[sid])].filter(d=>d>=1&&d<=N));R[p.id]=AV[p.id].size;OT[p.id]=othDays(p.id,sid);own[p.id]=new Set(prevOff(p))});
  S.st.forEach(x=>{if(x.id!=sid){const G=S.G[x.id]||{};for(const d in G)for(const k in G[d])if(G[d][k]!=null)C[G[d][k]]=(C[G[d][k]]||0)+1}});
+ const cap=p=>Math.min(R[p.id],Math.max(0,p.max-C[p.id]));let T={};
+ if(t=='b'){const W={};S.P.forEach(p=>W[p.id]=R[p.id]*(p.g=='m'?MW:1));T=share(S.P.filter(p=>!p.amb&&p.g!='o'),3*N+(S.fillSet?N:0),W,cap)}
+ else{let fd=0;for(let d=1;d<=N;d++)if(!(wd(d)==6||Hs.has(d)))fd++;
+  Object.assign(T,share(S.P.filter(p=>p.g=='o'&&p.sex=='f'),2*fd,R,cap),share(S.P.filter(p=>p.g=='o'&&p.sex!='f'),2*N,R,cap))}
+ const left=(p,d)=>{let n=0;AV[p.id].forEach(x=>{if(x>d)n++});return n};
  const G=S.G[sid]={};
  for(let d=1;d<=N;d++){const row=G[d]={},used=new Set();let med=0;
-  const take=(k,p)=>{row[k]=p.id;used.add(p.id);C[p.id]++;own[p.id].add(d);if(p.g=='m')med++};
+  const take=(k,p)=>{row[k]=p.id;used.add(p.id);C[p.id]++;Cs[p.id]++;own[p.id].add(d);if(p.g=='m')med++};
+  const ratio=p=>(Cs[p.id]+0.5)/Math.max((T[p.id]||0)*(R[p.id]-left(p,d))/Math.max(R[p.id],1),0.01);
   const pick=(k,f,pri)=>{if(row[k]!=null)return;const c=S.P.filter(p=>f(p)&&!used.has(p.id)&&AV[p.id].has(d)&&C[p.id]<p.max&&!(t=='b'&&(own[p.id].has(d-1)||(p.h48&&(d==N||OT[p.id].has(d+1)||OT[p.id].has(d+2)))||(p.g=='m'&&med>=1)))&&![d-1,d,d+1].some(x=>OT[p.id].has(x)));
-   c.sort((x,y)=>pri(x)-pri(y)||C[x.id]/x.max-C[y.id]/y.max);if(c[0]){take(k,c[0]);if(t=='b'&&c[0].h48)(rs[d+1]=rs[d+1]||[]).push([k,c[0].id])}};
+   c.sort((x,y)=>pri(x)-pri(y)||ratio(x)-ratio(y)||left(x,d)-left(y,d)||C[x.id]/x.max-C[y.id]/y.max);if(c[0]){take(k,c[0]);if(t=='b'&&c[0].h48)(rs[d+1]=rs[d+1]||[]).push([k,c[0].id])}};
   if(t=='b'){const F=S.P.filter(p=>p.amb==sid);if(F.length)row.a=F[(d-1)%F.length].id;
    (rs[d]||[]).forEach(([k,id])=>{const p=gp(id);if(!used.has(id)&&row[k]==null&&!(p.g=='m'&&med>=1))take(k,p)});
    if(S.fillSet)pick('s',p=>p.set&&!p.amb,()=>0);
-   pick('o',p=>!p.amb&&p.g!='o',p=>p.g=='m'?0:1);pick('r1',p=>!p.amb&&p.g!='o',p=>p.g=='n'?0:1);pick('r2',p=>!p.amb&&p.g!='o',p=>p.g=='n'?0:1)}
+   ['r1','r2','o'].forEach(k=>pick(k,p=>!p.amb&&p.g!='o',()=>0));
+   // ترکیب شیفت: ۲ نجاتگر + ۱ امدادگر یا ۳ نجاتگر؛ امدادگر در ستون اپراتور قرار می‌گیرد
+   const mk2=['r1','r2'].find(k=>gp(row[k])&&gp(row[k]).g=='m');if(mk2&&!(gp(row.o)&&gp(row.o).g=='m'))[row[mk2],row.o]=[row.o,row[mk2]]}
   else['w1','w2','m1','m2'].forEach(k=>{if(k[0]=='w'&&(wd(d)==6||Hs.has(d)))return;pick(k,p=>p.g=='o'&&p.sex==(k[0]=='w'?'f':'m'),()=>0)})}}
 function opts(sid,k,v){const t=st(sid).t;const L=S.P.filter(p=>k=='a'?p.amb:k=='s'?p.set&&!p.amb:t=='o'?p.g=='o'&&p.sex==(k[0]=='w'?'f':'m'):!p.amb&&p.g!='o');if(v!=null&&gp(v)&&!L.includes(gp(v)))L.push(gp(v));return L}
 function warn(sid,d,pid){const p=gp(pid),w=[],row=S.G[sid][d];if(st(sid).t=='b'){const m=['r1','r2','o'].filter(k=>gp(row[k])&&gp(row[k]).g=='m').length;if(m>=2)w.push(m==3?'هر ۳ نفر امدادگر شده‌اند (فقط ۱ امدادگر مجاز است)':'۲ امدادگر در یک شیفت قرار گرفته‌اند (فقط ۱ مجاز است)');
  const D=new Set([...days(pid,sid),...prevOff(p)]);let a=d,b=d;while(D.has(a-1))a--;while(D.has(b+1))b++;if(b-a>=2)w.push(a<=0?`با شیفت ماه قبل جمعاً ${fa((b-a+1)*24)} ساعت پیاپی می‌شود`:`${fa((b-a+1)*24)} ساعت پیاپی، بیش از ۴۸ ساعت`)}
- S.st.forEach(x=>{if(x.id!=sid){const D=days(pid,x.id);if([d-1,d,d+1].some(y=>D.has(y)))w.push('هم‌پوشانی یا بدون فاصله با شیفت پایگاه '+x.n)}});
- if(w.length)msg(`<b>${p.name}</b><br>${w.join('<br>')}`)}
+ S.st.forEach(x=>{if(x.id!=sid){const D=days(pid,x.id);if([d-1,d,d+1].some(y=>D.has(y)))w.push('هم‌پوشانی یا بدون فاصله با شیفت پایگاه '+esc(x.n))}});
+ if(w.length)msg(`<b>${esc(p.name)}</b><br>${w.join('<br>')}`)}
 function man(sid,d,k,v){S.G[sid]=S.G[sid]||{};S.G[sid][d]=S.G[sid][d]||{};S.G[sid][d][k]=v===''?null:+v;render();if(v!=='')warn(sid,d,+v)}
 function tbl(sid,mode,me){const T=sl(sid),G=S.G[sid]||{},o2=st(sid).t=='o';
  let h=`<thead><tr><th>تاریخ</th><th>روز</th>${T.map(x=>`<th>${x[1]}</th>`).join('')}</tr></thead><tbody>`;
  for(let d=1;d<=M.len;d++){const row=G[d]||{};h+=`<tr class="${rc(d)}"><td data-l="تاریخ">${fa(d)}</td><td data-l="روز" class="${off(d)?'rd':''}">${WD[wd(d)]}</td>`;
   T.forEach(([k,lb])=>{const v=row[k];if(o2&&k[0]=='w'&&off(d)){h+=`<td data-l="${lb}" class="lk">★</td>`;return}
    const free=k=='s'&&!S.fillSet&&v==null;
-   h+=mode=='e'?`<td data-l="${lb}" class="sel ${v==null&&!free?'empty':''}"><select onchange="man(${sid},${d},'${k}',this.value)"><option value="">${free?'—':'★'}</option>${opts(sid,k,v).map(p=>`<option value="${p.id}" ${v==p.id?'selected':''}>${p.name}</option>`).join('')}</select></td>`
-   :`<td data-l="${lb}" class="${v==null&&!free?'star':''} ${me&&v!=null&&nz(nm(v))==nz(me)?'me':''}">${v==null?(free?'':'★'):nm(v)}</td>`});h+='</tr>'}return h+'</tbody>'}
+   h+=mode=='e'?`<td data-l="${lb}" class="sel ${v==null&&!free?'empty':''}"><select onchange="man(${sid},${d},'${k}',this.value)"><option value="">${free?'—':'★'}</option>${opts(sid,k,v).map(p=>`<option value="${p.id}" ${v==p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></td>`
+   :`<td data-l="${lb}" class="${v==null&&!free?'star':''} ${me&&v!=null&&nz(nm(v))==nz(me)?'me':''}">${v==null?(free?'':'★'):nme(v)}</td>`});h+='</tr>'}return h+'</tbody>'}
 const cnt=()=>{const C={};S.P.forEach(p=>C[p.id]={});S.st.forEach(s=>{const G=S.G[s.id]||{};for(const d in G)for(const k in G[d]){const v=G[d][k];if(v!=null&&C[v])C[v][s.id]=(C[v][s.id]||0)+1}});return C};
 const tot=o=>Object.values(o).reduce((a,b)=>a+b,0);
-const rrows=q=>{const C=cnt();return S.P.filter(p=>!q||p.name.includes(q)).map(p=>`<tr><td data-l="نام">${p.name}</td>${S.st.map(s=>`<td data-l="${s.n}">${fa(C[p.id][s.id]||0)}</td>`).join('')}<td data-l="جمع"><b>${fa(tot(C[p.id]))}</b></td><td data-l="سقف">${fa(p.max)}</td></tr>`).join('')};
-const rhead=()=>`<thead><tr><th>نام</th>${S.st.map(s=>`<th>${s.n}</th>`).join('')}<th>جمع</th><th>سقف</th></tr></thead>`;
+const rrows=q=>{const C=cnt();return S.P.filter(p=>!q||p.name.includes(q)).map(p=>`<tr><td data-l="نام">${esc(p.name)}</td><td data-l="روزهای اعلامی">${fa(reqN(p))}</td>${S.st.map(s=>`<td data-l="${esc(s.n)}">${fa(C[p.id][s.id]||0)}</td>`).join('')}<td data-l="جمع"><b>${fa(tot(C[p.id]))}</b></td><td data-l="سقف">${fa(p.max)}</td></tr>`).join('')};
+const rhead=()=>`<thead><tr><th>نام</th><th>روزهای اعلامی</th>${S.st.map(s=>`<th>${esc(s.n)}</th>`).join('')}<th>جمع</th><th>سقف</th></tr></thead>`;
 const empt=sid=>{let n=0;const G=S.G[sid]||{};for(let d=1;d<=M.len;d++)sl(sid).forEach(([k])=>{if(st(sid).t=='o'&&k[0]=='w'&&off(d))return;if(k=='s'&&!S.fillSet)return;if((G[d]||{})[k]==null)n++});return n};
 function vReq(){const t=st().t,L=S.P.filter(p=>t=='o'?p.g=='o':p.g!='o');
- const r=p=>`<tr><td class="nm" data-l="نام"><input value="${p.name}" onchange="gp(${p.id}).name=this.value"></td>
+ const r=p=>`<tr><td class="nm" data-l="نام"><input value="${esc(p.name)}" onchange="gp(${p.id}).name=this.value"></td>
 <td data-l="درجه"><select onchange="gp(${p.id}).g=this.value">${t=='o'?'<option>اپراتور</option>':`<option value="n" ${p.g=='n'?'selected':''}>نجاتگر</option><option value="m" ${p.g=='m'?'selected':''}>امدادگر</option>`}</select></td>
 ${t=='o'?`<td data-l="جنسیت"><select onchange="gp(${p.id}).sex=this.value"><option value="f" ${p.sex=='f'?'selected':''}>خانم</option><option value="m" ${p.sex=='m'?'selected':''}>آقا</option></select></td>`:`<td data-l="راننده آمبولانس"><input type="checkbox" ${p.amb==S.cur?'checked':''} onchange="gp(${p.id}).amb=this.checked?${S.cur}:0"></td><td data-l="راننده ست"><input type="checkbox" ${p.set?'checked':''} onchange="gp(${p.id}).set=+this.checked"></td>`}
-<td class="dy" data-l="روزهای درخواستی"><input value="${p.days[S.cur]||''}" style="width:110px" onchange="gp(${p.id}).days[S.cur]=this.value"> <button class="g" onclick="cal(gp(${p.id}).days[S.cur],v=>{gp(${p.id}).days[S.cur]=v;render()})">📅</button></td>
-<td data-l="شیفت آخر ماه قبل"><input style="width:70px" value="${p.prev}" placeholder="29,30" onchange="gp(${p.id}).prev=this.value"></td>
+<td class="dy" data-l="روزهای درخواستی"><input value="${esc(p.days[S.cur]||'')}" style="width:110px" onchange="gp(${p.id}).days[S.cur]=this.value"> <button class="g" onclick="cal(gp(${p.id}).days[S.cur],v=>{gp(${p.id}).days[S.cur]=v;render()})">📅</button></td>
+<td data-l="شیفت آخر ماه قبل"><input style="width:70px" value="${esc(p.prev)}" placeholder="29,30" onchange="gp(${p.id}).prev=this.value"></td>
 <td data-l="سقف"><input type="number" style="width:56px" value="${p.max}" onchange="gp(${p.id}).max=+this.value"></td>
 ${t=='b'?`<td data-l="۴۸ ساعته"><input type="checkbox" ${p.h48?'checked':''} onchange="gp(${p.id}).h48=+this.checked"></td>`:''}
 <td><button class="g" onclick="S.P=S.P.filter(x=>x.id!=${p.id});render()">حذف</button></td></tr>`;
- return `<div class="card"><h2>پرسنل ${st().n} – ${MN[M.m-1]} ${fa(M.y)}</h2><div class="sc"><table><thead><tr><th>نام</th><th>درجه</th>${t=='o'?'<th>جنسیت</th>':'<th>راننده آمبولانس</th><th>راننده ست</th>'}<th>روزهای درخواستی</th><th>ماه قبل</th><th>سقف</th>${t=='b'?'<th>۴۸ ساعته</th>':''}<th></th></tr></thead><tbody>${L.map(r).join('')}</tbody></table></div>
+ return `<div class="card"><h2>پرسنل ${sn()} – ${MN[M.m-1]} ${fa(M.y)}</h2><div class="sc"><table><thead><tr><th>نام</th><th>درجه</th>${t=='o'?'<th>جنسیت</th>':'<th>راننده آمبولانس</th><th>راننده ست</th>'}<th>روزهای درخواستی</th><th>ماه قبل</th><th>سقف</th>${t=='b'?'<th>۴۸ ساعته</th>':''}<th></th></tr></thead><tbody>${L.map(r).join('')}</tbody></table></div>
  <div class="bar" style="margin-top:8px"><button class="g" onclick="S.P.push(mk('نفر جدید','${t=='o'?'o':'n'}'));render()">+ افزودن نفر</button></div>
- <p class="note">روزها را تایپ کنید (مثل 1,5-9,20) یا با 📅 انتخاب کنید. راننده‌های آمبولانس ثابت فقط در همان ستون می‌آیند و الگوی ۲۴ ساعت کار، ۴۸ ساعت استراحت دارند. «ماه قبل» برای هشدار ۷۲ ساعت است.</p></div>`}
-function vGen(){const sid=S.cur;return `<div class="card"><h2>${st().n}</h2><div class="bar"><select onchange="chM(this.value,${M.y})">${MN.map((n,i)=>`<option value="${i+1}" ${i+1==M.m?'selected':''}>${n}</option>`).join('')}</select><input type="number" style="width:84px" value="${M.y}" onchange="chM(${M.m},this.value)"><span class="note">${fa(M.len)} روز – شروع ماه: ${WD[M.f]}</span></div>
+ <p class="note">روزها را تایپ کنید (مثل 1,5-9,20) یا با 📅 انتخاب کنید. راننده‌های آمبولانس ثابت فقط در همان ستون می‌آیند و الگوی ۲۴ ساعت کار، ۴۸ ساعت استراحت دارند. «ماه قبل» برای هشدار ۷۲ ساعت است. در چیدمان خودکار، هر نفر به نسبت تعداد روزهایی که اعلام کرده شیفت می‌گیرد (و از سقفش بیشتر نمی‌شود). امدادگر حدود نصف نجاتگر شیفت می‌گیرد و هر شیفت ۲ نجاتگر + ۱ امدادگر یا ۳ نجاتگر است.</p></div>`}
+function vGen(){const sid=S.cur;return `<div class="card"><h2>${sn()}</h2><div class="bar"><select onchange="chM(this.value,${M.y})">${MN.map((n,i)=>`<option value="${i+1}" ${i+1==M.m?'selected':''}>${n}</option>`).join('')}</select><input type="number" style="width:84px" value="${M.y}" onchange="chM(${M.m},this.value)"><span class="note">${fa(M.len)} روز – شروع ماه: ${WD[M.f]}</span></div>
 <div class="bar" style="margin-top:8px">تعطیلات رسمی: <input value="${S.hol}" style="width:130px" onchange="S.hol=this.value;render()"><button class="g" onclick="cal(S.hol,v=>{S.hol=v;render()})">📅</button></div>
 <div class="bar" style="margin-top:8px"><button onclick="gen(S.cur);render()">چیدمان خودکار</button><button class="g" onclick="sv()">ذخیره ماه</button><select onchange="ld(this.value)"><option value="">آرشیو…</option>${Object.keys(arc).map(k=>{const[y,m]=k.split('/');return `<option value="${k}">${MN[m-1]} ${fa(y)}</option>`}).join('')}</select><button class="g" onclick="window.print()">چاپ / PDF</button><button class="g" onclick="xl()">Excel</button><button onclick="pub()">انتشار برای پرسنل</button></div>
 <p class="note">★ = جای خالی که با شرایط پر نشد. روی خانه‌ها بزنید و دستی انتخاب کنید؛ هشدارها فقط اطلاع‌رسانی‌اند و چیزی پاک نمی‌شود.</p></div><div class="card"><div class="sc"><table>${tbl(sid,'e')}</table></div></div>`}
-function vRep(){return `<div class="card"><h2>گزارش تعداد شیفت‌ها</h2><div>${S.st.map(s=>`<span class="chip">${s.n}: <span class="star">★ ${fa(empt(s.id))} خانه خالی</span></span>`).join('')}</div><input placeholder="جستجوی نام…" style="margin:8px 0;width:100%" oninput="$('rb').innerHTML=rrows(this.value)"><div class="sc"><table>${rhead()}<tbody id="rb">${rrows('')}</tbody></table></div></div>`}
-function vInb(){return `<div class="card"><h2>صندوق ورودی (${fa(S.inbox.length)}) <button class="g" onclick="ldInb()">به‌روزرسانی</button></h2>${S.inbox.length?'':'<p class="note">درخواستی نیست.</p>'}`+S.inbox.map((x,i)=>`<div class="card" style="background:var(--hd)"><b>${x.name}</b> <span class="chip">${x.month||''}</span> ${x.isNew?'<span class="chip">جدید</span>':''}
+function vRep(){return `<div class="card"><h2>گزارش تعداد شیفت‌ها</h2><div>${S.st.map(s=>`<span class="chip">${esc(s.n)}: <span class="star">★ ${fa(empt(s.id))} خانه خالی</span></span>`).join('')}</div><input placeholder="جستجوی نام…" style="margin:8px 0;width:100%" oninput="$('rb').innerHTML=rrows(this.value)"><div class="sc"><table>${rhead()}<tbody id="rb">${rrows('')}</tbody></table></div></div>`}
+function vInb(){return `<div class="card"><h2>صندوق ورودی (${fa(S.inbox.length)}) <button class="g" onclick="ldInb()">به‌روزرسانی</button></h2>${S.inbox.length?'':'<p class="note">درخواستی نیست.</p>'}`+S.inbox.map((x,i)=>`<div class="card" style="background:var(--hd)"><b>${esc(x.name)}</b> <span class="chip">${monName(x.month)}</span> ${x.isNew?'<span class="chip">جدید</span>':''}${aprOf(x).length?`<div class="star">⚠ این نفر قبلاً برای ${monName(x.month)} در ${aprOf(x).map(sn).join('، ')} لیست داده و تایید شده است؛ با تایید، جایگزین قبلی می‌شود.</div>`:''}
  ${x.isNew?`<div class="bar" style="margin:6px 0"><select onchange="S.inbox[${i}].g=this.value"><option value="n" ${x.g=='n'?'selected':''}>نجاتگر</option><option value="m" ${x.g=='m'?'selected':''}>امدادگر</option><option value="o" ${x.g=='o'?'selected':''}>اپراتور</option></select><label><input type="checkbox" ${x.set?'checked':''} onchange="S.inbox[${i}].set=+this.checked"> راننده ست</label></div>`:''}
- ${S.st.filter(s=>x.days[s.id]!=null).map(s=>`<div class="bar" style="margin:4px 0">${s.n}: <input value="${x.days[s.id]}" style="width:130px" onchange="S.inbox[${i}].days[${s.id}]=this.value"><button class="g" onclick="cal(S.inbox[${i}].days[${s.id}],v=>{S.inbox[${i}].days[${s.id}]=v;render()})">📅</button></div>`).join('')}
+ ${S.st.filter(s=>x.days[s.id]!=null).map(s=>`<div class="bar" style="margin:4px 0">${esc(s.n)}: <input value="${esc(x.days[s.id])}" style="width:130px" onchange="S.inbox[${i}].days[${s.id}]=this.value"><button class="g" onclick="cal(S.inbox[${i}].days[${s.id}],v=>{S.inbox[${i}].days[${s.id}]=v;render()})">📅</button></div>`).join('')}
  <div class="bar"><button onclick="okIn(${i})">تایید و انتقال به پرسنل</button><button class="g" onclick="delIn(${i})">حذف</button></div></div>`).join('')+'</div>'}
-async function okIn(i){const x=S.inbox[i];let p=S.P.find(p=>nz(p.name)==nz(x.name));if(!p){p=mk(x.name,x.g,{sex:x.sex,set:x.set});S.P.push(p)}Object.assign(p.days,x.days);try{await api('submissions?id=eq.'+x.dbid,{m:'DELETE',auth:1})}catch(e){return msg('خطا: '+e.message)}S.inbox.splice(i,1);render();const k=M.y+'-'+String(M.m).padStart(2,'0');msg('تایید شد و در «پرسنل و روزهای درخواستی» قرار گرفت.'+(x.month&&x.month!=k?'<br>توجه: ماه این درخواست '+x.month+' است ولی ماه فعلی '+k+' است.':''))}
+const aprOf=x=>Object.keys(x.days||{}).filter(k=>(S.apr||[]).some(a=>a.name_key==nz(x.name)&&a.month==x.month&&String(a.station)==String(k)));
+function okIn(i){const x=S.inbox[i],A=aprOf(x);if(A.length)return ask(`⚠ لیست <b>${esc(x.name)}</b> برای ${monName(x.month)} در پایگاه ${A.map(sn).join('، ')} قبلاً یک بار تایید شده است و این دومین ارسال اوست.<br>اگر تایید کنید، این لیست جایگزین لیست قبلی می‌شود.`,'تایید و جایگزینی',()=>doOk(i));doOk(i)}
+async function doOk(i){const x=S.inbox[i];let p=S.P.find(p=>nz(p.name)==nz(x.name));
+ try{await api('approvals?on_conflict=name_key,month,station',{m:'POST',auth:1,h:{Prefer:'resolution=merge-duplicates,return=minimal'},b:Object.keys(x.days).map(k=>({name_key:nz(x.name),name:x.name,month:x.month,station:String(k),days:String(x.days[k]),approved_at:new Date().toISOString()}))});
+  await api('submissions?id=eq.'+encodeURIComponent(x.dbid),{m:'DELETE',auth:1})}catch(e){return msg('خطا: '+esc(e.message))}
+ if(!p){p=mk(x.name,x.g,{sex:x.sex,set:x.set});S.P.push(p)}Object.assign(p.days,x.days);
+ Object.keys(x.days).forEach(k=>{S.apr=(S.apr||[]).filter(a=>!(a.name_key==nz(x.name)&&a.month==x.month&&String(a.station)==String(k)));S.apr.push({name_key:nz(x.name),month:x.month,station:String(k)})});
+ S.inbox.splice(i,1);render();const k=M.y+'-'+String(M.m).padStart(2,'0');msg('تایید شد و در «پرسنل و روزهای درخواستی» قرار گرفت.'+(x.month&&x.month!=k?'<br>توجه: این درخواست برای '+monName(x.month)+' است ولی ماه فعلی '+monName(k)+' است.':''))}
 async function delIn(i){try{await api('submissions?id=eq.'+S.inbox[i].dbid,{m:'DELETE',auth:1});S.inbox.splice(i,1);render()}catch(e){msg('خطا: '+e.message)}}
-async function ldInb(){try{const r=await api('submissions?select=*&order=created_at.asc',{auth:1});S.inbox=r.map(x=>({dbid:x.id,name:x.name,g:x.grade,sex:x.sex,set:x.is_set?1:0,days:x.days||{},isNew:x.is_new,month:x.month}));render()}catch(e){msg('خطا در دریافت صندوق: '+e.message)}}
+async function ldInb(){try{const r=await api('submissions?select=*&order=created_at.asc',{auth:1});S.inbox=r.map(x=>({dbid:x.id,name:x.name,g:x.grade,sex:x.sex,set:x.is_set?1:0,days:x.days||{},isNew:x.is_new,month:x.month}));
+ try{S.apr=await api('approvals?select=name_key,month,station',{auth:1})}catch(e){S.apr=[]}render()}catch(e){msg('خطا در دریافت صندوق: '+esc(e.message))}}
 function tabTo(k){S.tab=k;render();if(k=='inb')ldInb()}
 async function pub(){try{const P=S.P.map(p=>({id:p.id,name:p.name,g:p.g,sex:p.sex,set:p.set})),key=M.y+'-'+String(M.m).padStart(2,'0');
  await api('published?on_conflict=key',{m:'POST',auth:1,h:{Prefer:'resolution=merge-duplicates,return=minimal'},b:[{key:'config',data:{st:S.st,P}},{key,data:{y:M.y,m:M.m,hol:S.hol,hl:S.hl,fillSet:S.fillSet,G:S.G,P}}]});msg('لیست '+MN[M.m-1]+' '+fa(M.y)+' برای پرسنل منتشر شد.')}catch(e){msg('خطا در انتشار: '+e.message)}}
 function vSet(){const c=(k,l)=>`<label><input type="checkbox" ${S.hl[k]?'checked':''} onchange="S.hl.${k}=+this.checked;render()"> ${l}</label> `;
  return `<div class="card"><h2>هایلایت روزها در جدول‌ها</h2>${c('thu','پنجشنبه‌ها')}${c('fri','جمعه‌ها')}${c('hol','تعطیلات رسمی')}</div>
 <div class="card"><h2>چیدمان</h2><label><input type="checkbox" ${S.fillSet?'checked':''} onchange="S.fillSet=+this.checked"> پر کردن خودکار راننده ست نجات (پیش‌فرض خاموش)</label></div>
-<div class="card"><h2>پایگاه‌ها</h2>${S.st.map(s=>`<div class="bar" style="margin-bottom:6px"><input value="${s.n}" onchange="st(${s.id}).n=this.value;render()"><select onchange="st(${s.id}).t=this.value;render()"><option value="b" ${s.t=='b'?'selected':''}>پایگاه</option><option value="o" ${s.t=='o'?'selected':''}>اپراتوری</option></select><button class="g" onclick="if(S.st.length>1){S.st=S.st.filter(x=>x.id!=${s.id});S.cur=S.st[0].id;render()}">حذف</button></div>`).join('')}<button class="g" onclick="S.st.push({id:nx++,n:'پایگاه جدید',t:'b'});render()">+ افزودن پایگاه</button></div>
+<div class="card"><h2>پایگاه‌ها</h2>${S.st.map(s=>`<div class="bar" style="margin-bottom:6px"><input value="${esc(s.n)}" onchange="st(${s.id}).n=this.value;render()"><select onchange="st(${s.id}).t=this.value;render()"><option value="b" ${s.t=='b'?'selected':''}>پایگاه</option><option value="o" ${s.t=='o'?'selected':''}>اپراتوری</option></select><button class="g" onclick="if(S.st.length>1){S.st=S.st.filter(x=>x.id!=${s.id});S.cur=S.st[0].id;render()}">حذف</button></div>`).join('')}<button class="g" onclick="S.st.push({id:nx++,n:'پایگاه جدید',t:'b'});render()">+ افزودن پایگاه</button></div>
 <div class="card"><h2>پشتیبان‌گیری</h2><p class="note">اطلاعات روی همین دستگاه ذخیره می‌شود. برای انتقال به دستگاه دیگر یا محافظت در برابر پاک شدن مرورگر، پشتیبان بگیرید.</p><div class="bar"><button class="g" onclick="bk()">دریافت پشتیبان</button><label class="note">بازیابی: <input type="file" accept=".json" onchange="rst(this.files[0])"></label></div></div>`}
+const reqN=p=>{let n=0;S.st.forEach(s=>n+=[...parse(p.days[s.id])].filter(d=>d<=M.len).length);return n};
 function shell(){const T=[['req','پرسنل و روزهای درخواستی'],['gen','تولید و چیدمان'],['rep','گزارش'],['inb','صندوق ورودی'+(S.inbox.length?' ('+fa(S.inbox.length)+')':'')],['set','تنظیمات']];
  return `<header>${LOGO}<div><h1>جمعیت هلال احمر – شهرستان بوئین زهرا</h1><small>برنامه‌ریز شیفت پایگاه‌ها (نمای مدیر)</small></div></header>
-<div class="bar top"><label>پایگاه: <select onchange="S.cur=+this.value;render()">${S.st.map(s=>`<option value="${s.id}" ${s.id==S.cur?'selected':''}>${s.n}</option>`).join('')}</select></label><button class="g" onclick="logout()">خروج مدیر</button></div>
+<div class="bar top"><label>پایگاه: <select onchange="S.cur=+this.value;render()">${S.st.map(s=>`<option value="${s.id}" ${s.id==S.cur?'selected':''}>${esc(s.n)}</option>`).join('')}</select></label><button class="g" onclick="logout()">خروج مدیر</button></div>${S.cerr?`<div class="card star">اطلاعات روی سرور ذخیره نشد و فقط روی همین دستگاه است: ${esc(S.cerr)}</div>`:''}
 <div class="tabs">${T.map(([k,n])=>`<button class="${S.tab==k?'':'g'}" onclick="tabTo('${k}')">${n}</button>`).join('')}</div>${({req:vReq,gen:vGen,rep:vRep,inb:vInb,set:vSet})[S.tab]()}`}
 function vDecl(p){const g=p?p.g:S.nu.g;let h=`<div class="card"><h2>اعلام روزها</h2><div class="bar"><select onchange="S.dm.m=+this.value;setM(S.dm.y,S.dm.m);render()">${MN.map((n,i)=>`<option value="${i+1}" ${i+1==S.dm.m?'selected':''}>${n}</option>`).join('')}</select><input type="number" style="width:84px" value="${S.dm.y}" onchange="S.dm.y=+this.value;setM(S.dm.y,S.dm.m);render()"></div>`;
  if(!p)h+=`<p class="note">نام شما در لیست نیست؛ مشخصات را وارد کنید:</p><div class="bar"><select onchange="S.nu.g=this.value;render()"><option value="n" ${g=='n'?'selected':''}>نجاتگر</option><option value="m" ${g=='m'?'selected':''}>امدادگر</option><option value="o" ${g=='o'?'selected':''}>اپراتور</option></select>${g=='o'?`<select onchange="S.nu.sex=this.value"><option value="m">آقا</option><option value="f" ${S.nu.sex=='f'?'selected':''}>خانم</option></select>`:`<label><input type="checkbox" ${S.nu.set?'checked':''} onchange="S.nu.set=+this.checked"> راننده ست هستم</label>`}</div>`;
- h+=S.st.filter(s=>(s.t=='o')==(g=='o')).map(s=>`<div class="bar" style="margin:6px 0"><b>${s.n}</b><input value="${S.dr[s.id]||''}" placeholder="مثلاً 1,5-9" style="width:130px" onchange="S.dr[${s.id}]=this.value"><button class="g" onclick="cal(S.dr[${s.id}],v=>{S.dr[${s.id}]=v;render()})">📅</button></div>`).join('');
+ h+=S.st.filter(s=>(s.t=='o')==(g=='o')).map(s=>`<div class="bar" style="margin:6px 0"><b>${esc(s.n)}</b><input value="${esc(S.dr[s.id]||'')}" placeholder="مثلاً 1,5-9" style="width:130px" onchange="S.dr[${s.id}]=this.value"><button class="g" onclick="cal(S.dr[${s.id}],v=>{S.dr[${s.id}]=v;render()})">📅</button></div>`).join('');
  return h+`<button onclick="sub()">ارسال</button></div>`}
-async function sub(){const d={};for(const k in S.dr)if(S.dr[k])d[k]=S.dr[k];const ks=Object.keys(d);if(!ks.length)return msg('روزهای مورد نظر را وارد کنید.');
- for(const a of ks)for(const b of ks)if(a<b)for(const x of parse(d[a]))if([x-1,x,x+1].some(y=>parse(d[b]).has(y)))return msg(`روز ${fa(x)} در پایگاه ${st(a).n} با ${st(b).n} هم‌پوشانی یا بدون فاصله دارد. دو پایگاه باید حداقل یک روز فاصله داشته باشند.`);
- const p=(S.ros||[]).find(x=>nz(x.name)==nz(S.me));
- try{await api('submissions',{m:'POST',h:{Prefer:'return=minimal'},b:{name:S.me,grade:p?p.g:S.nu.g,sex:p?p.sex:S.nu.sex,is_set:!!(p?p.set:S.nu.set),month:S.dm.y+'-'+String(S.dm.m).padStart(2,'0'),days:d,is_new:!p}});S.dr={};msg('درخواست شما ثبت شد و برای مدیر ارسال گردید.');render()}catch(e){msg('خطا در ارسال: '+e.message)}}
+async function sub(){const d={};for(const k in S.dr)if(S.dr[k]&&parse(S.dr[k]).size)d[k]=comp(parse(S.dr[k]));const ks=Object.keys(d);if(!ks.length)return msg('روزهای مورد نظر را وارد کنید.');
+ for(const a of ks)for(const b of ks)if(a<b)for(const x of parse(d[a]))if([x-1,x,x+1].some(y=>parse(d[b]).has(y)))return msg(`روز ${fa(x)} در پایگاه ${sn(a)} با ${sn(b)} هم‌پوشانی یا بدون فاصله دارد. دو پایگاه باید حداقل یک روز فاصله داشته باشند.`);
+ const p=(S.ros||[]).find(x=>nz(x.name)==nz(S.me)),mon=S.dm.y+'-'+String(S.dm.m).padStart(2,'0');
+ const send=async()=>{try{await api('rpc/submit_request',{m:'POST',b:{p_name:S.me,p_grade:p?p.g:S.nu.g,p_sex:p?p.sex:S.nu.sex,p_is_set:!!(p?p.set:S.nu.set),p_month:mon,p_days:d,p_is_new:!p}});S.dr={};msg('درخواست شما ثبت شد و برای مدیر ارسال گردید.');render()}catch(e){msg('خطا در ارسال: '+esc(e.message))}};
+ let pr;try{pr=await api('rpc/prev_requests',{m:'POST',b:{p_name:S.me,p_month:mon}})||{}}catch(e){return msg('خطا در اتصال: '+esc(e.message))}
+ const ap=pr.approved||{},pe=pr.pending||{},L=ks.filter(k=>ap[k]!=null||pe[k]!=null);
+ if(L.length)return ask(`شما قبلاً برای <b>${MN[S.dm.m-1]} ${fa(S.dm.y)}</b> لیست داده‌اید:<br>${L.map(k=>`• ${sn(k)}: روزهای ${esc(fa(ap[k]!=null?ap[k]:pe[k]))} ${ap[k]!=null?'(تایید شده)':'(در انتظار بررسی مدیر)'}`).join('<br>')}<br><br>اگر ادامه دهید، لیست جدید <b>جایگزین</b> لیست قبلی می‌شود${L.some(k=>ap[k]!=null)?' و برای تایید دوباره نزد مدیر می‌رود':''}.`,'بله، جایگزین کن',send);
+ send()}
+function staffIn(){const v=nz($('sn').value);if(!/^[\u0600-\u06FFa-zA-Z\u200c ]{3,60}$/.test(v))return msg('لطفاً نام و نام خانوادگی را فقط با حروف بنویسید.');S.me=v;render()}
 function vStaff(){let h=`<header>${LOGO}<div><h1>جمعیت هلال احمر شهرستان بوئین زهرا</h1><small>ورود پرسنل</small></div></header>`;
- if(S.err)h+=`<div class="card star">خطا در اتصال: ${S.err}</div>`;
- if(!S.me)return h+`<div class="card" style="text-align:center"><h2>خوش آمدید</h2><div class="bar" style="justify-content:center"><input id="sn" placeholder="نام و نام خانوادگی"><button onclick="if($('sn').value.trim()){S.me=nz($('sn').value);render()}">ورود</button></div></div><p style="text-align:center"><a href="#" onclick="goAdmin();return false">ورود مدیر</a></p>`;
+ if(S.err)h+=`<div class="card star">خطا در اتصال: ${esc(S.err)}</div>`;
+ if(!S.me)return h+`<div class="card" style="text-align:center"><h2>خوش آمدید</h2><div class="bar" style="justify-content:center"><input id="sn" placeholder="نام و نام خانوادگی"><button onclick="staffIn()">ورود</button></div></div><p style="text-align:center"><a href="#" onclick="goAdmin();return false">ورود مدیر</a></p>`;
  const p=(S.ros||[]).find(x=>nz(x.name)==nz(S.me));
- h+=`<div class="card"><b>${S.me}</b> <button class="g" onclick="S.me='';render()">خروج</button></div><div class="tabs"><button class="${S.stab=='l'?'':'g'}" onclick="stab('l')">لیست کشیک</button><button class="${S.stab=='d'?'':'g'}" onclick="stab('d')">اعلام روزهای ماه بعد</button></div>`;
+ h+=`<div class="card"><b>${esc(S.me)}</b> <button class="g" onclick="S.me='';render()">خروج</button></div><div class="tabs"><button class="${S.stab=='l'?'':'g'}" onclick="stab('l')">لیست کشیک</button><button class="${S.stab=='d'?'':'g'}" onclick="stab('d')">اعلام روزهای ماه بعد</button></div>`;
  if(S.stab=='d')return h+vDecl(p);
  const sid=S.sst;
- h+=`<div class="card"><div class="bar"><select onchange="S.sst=+this.value;render()">${S.st.map(s=>`<option value="${s.id}" ${s.id==sid?'selected':''}>${s.n}</option>`).join('')}</select><select onchange="loadPub(this.value).then(render)">${(S.mons||[]).map(k=>`<option value="${k}" ${k==S.sel?'selected':''}>${MN[+k.split('-')[1]-1]} ${fa(k.split('-')[0])}</option>`).join('')}</select></div>`;
+ h+=`<div class="card"><div class="bar"><select onchange="S.sst=+this.value;render()">${S.st.map(s=>`<option value="${s.id}" ${s.id==sid?'selected':''}>${esc(s.n)}</option>`).join('')}</select><select onchange="loadPub(this.value).then(render)">${(S.mons||[]).map(k=>`<option value="${k}" ${k==S.sel?'selected':''}>${monName(k)}</option>`).join('')}</select></div>`;
  if(!S.sel)return h+'<p class="note">هنوز لیستی منتشر نشده است.</p></div>';
  const q=S.P.find(x=>nz(x.name)==nz(S.me)),D=q?[...days(q.id,sid)].sort((a,b)=>a-b):[];
  return h+`<p>شیفت‌های شما: <b>${D.length?D.map(fa).join('، '):'—'}</b></p><div class="sc"><table>${tbl(sid,'s',S.me)}</table></div></div>`}
@@ -196,8 +227,14 @@ function vLogin(){return `<header>${LOGO}<div><h1>ورود مدیر</h1><small>�
 function sv(){arc[M.y+'/'+M.m]=JSON.stringify({G:S.G,pub:S.pub,hol:S.hol});try{localStorage.setItem('arc',JSON.stringify(arc))}catch(e){}msg('ماه ذخیره شد.');render()}
 function ld(k){if(!k)return;const[y,m]=k.split('/').map(Number),o=JSON.parse(arc[k]);setM(y,m);S.G=o.G;S.pub=o.pub;S.hol=o.hol;render()}
 function render(){$('app').innerHTML=S.view=='s'?vStaff():S.view=='L'?vLogin():shell();
- $('pr').innerHTML=`<h3 style="text-align:center">لیست کشیک امدادگران و نجاتگران – جمعیت هلال احمر شهرستان بوئین زهرا – ${st().n} – ${MN[M.m-1]} ${fa(M.y)}</h3><table>${tbl(S.cur,'p')}</table><p style="text-align:center;margin-top:20px">مسئول واحد امداد و نجات ............ &nbsp;&nbsp;&nbsp; رئیس جمعیت ............</p><div style="page-break-before:always"><h3 style="text-align:center">گزارش تعداد شیفت‌ها</h3><table>${rhead()}<tbody>${rrows('')}</tbody></table></div>`;
- if(S.view=='m')try{localStorage.setItem('hp',JSON.stringify({P:S.P,st:S.st,G:S.G,hl:S.hl,fillSet:S.fillSet,inbox:S.inbox,hol:S.hol,pub:S.pub,cur:S.cur,y:M.y,m:M.m,nx}))}catch(e){}}
+ $('pr').innerHTML=`<h3 style="text-align:center">لیست کشیک امدادگران و نجاتگران – جمعیت هلال احمر شهرستان بوئین زهرا – ${sn()} – ${MN[M.m-1]} ${fa(M.y)}</h3><table>${tbl(S.cur,'p')}</table><p style="text-align:center;margin-top:20px">مسئول واحد امداد و نجات ............ &nbsp;&nbsp;&nbsp; رئیس جمعیت ............</p><div style="page-break-before:always"><h3 style="text-align:center">گزارش تعداد شیفت‌ها</h3><table>${rhead()}<tbody>${rrows('')}</tbody></table></div>`;
+ persist()}
+// ذخیره: روی همین دستگاه + روی سرور (Supabase) تا از هر دستگاهی با حساب مدیر همان اطلاعات دیده شود
+const snap=()=>({P:S.P,st:S.st,G:S.G,hl:S.hl,fillSet:S.fillSet,hol:S.hol,pub:S.pub,cur:S.cur,y:M.y,m:M.m,nx,arc});
+let cT=null,cOK=0;
+function persist(){if(S.view!='m')return;try{localStorage.setItem('hp',JSON.stringify(snap()));localStorage.setItem('arc',JSON.stringify(arc))}catch(e){}
+ if(!cOK)return;clearTimeout(cT);cT=setTimeout(async()=>{try{await api('admin_state?on_conflict=id',{m:'POST',auth:1,h:{Prefer:'resolution=merge-duplicates,return=minimal'},b:{id:1,data:snap(),updated_at:new Date().toISOString()}});if(S.cerr){S.cerr='';render()}}catch(e){if(!S.cerr){S.cerr=e.message;render()}}},1500)}
+document.addEventListener('change',()=>setTimeout(persist,0));
 function xl(){const sid=S.cur,T=sl(sid),wb=XLSX.utils.book_new(),G=S.G[sid]||{},a=[['تاریخ','روز',...T.map(x=>x[1])]];
  for(let d=1;d<=M.len;d++){const r=G[d]||{};a.push([d,WD[wd(d)],...T.map(([k])=>r[k]!=null?nm(r[k]):(k=='s'&&!S.fillSet?'':'★'))])}
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(a),'کشیک');
@@ -215,9 +252,12 @@ async function api(path,o={}){const h={apikey:SB_KEY,'Content-Type':'application
 async function login(){try{const r=await fetch(SB_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:(u=>u.includes('@')?u:u+'@helal.example.com')($('em').value.trim().toLowerCase()),password:$('pw').value})}),j=await r.json();if(!r.ok)return msg('ورود ناموفق بود: '+(j.msg||j.error_description||j.message||r.status));saveTk(j);goAdmin()}catch(e){msg('خطا در اتصال: '+e.message)}}
 function logout(){tk=null;localStorage.removeItem('tk');location.reload()}
 const nextM=()=>{const n=new Date(),j=g2j(n.getFullYear(),n.getMonth()+1,n.getDate());return j[1]==12?[j[0]+1,1]:[j[0],j[1]+1]};
+function applyState(z){setM(z.y,z.m);Object.assign(S,{P:z.P,st:z.st,G:z.G||{},hl:z.hl||S.hl,fillSet:z.fillSet||0,inbox:[],hol:z.hol||'',pub:z.pub,cur:z.cur||z.st[0].id});nx=Math.max(z.nx||1,...z.P.map(p=>p.id+1),...z.st.map(s=>s.id+1));if(z.arc)arc=z.arc}
 function loadLocal(){let z=null;try{z=JSON.parse(localStorage.getItem('hp'))}catch(e){}
- if(z&&z.P){setM(z.y,z.m);Object.assign(S,{P:z.P,st:z.st,G:z.G,hl:z.hl,fillSet:z.fillSet,inbox:[],hol:z.hol,cur:z.cur});nx=z.nx}else{Object.assign(S,JSON.parse(DEF),{cur:2,G:{},fillSet:0,inbox:[]});setM(...nextM());[2,1,3].forEach(gen)}}
-async function goAdmin(){await refresh();if(tk&&tk.e>Date.now()){loadLocal();S.view='m';S.tab='gen';render()}else{S.view='L';render()}}
+ if(z&&z.P)applyState(z);else{Object.assign(S,JSON.parse(DEF),{cur:2,G:{},fillSet:0,inbox:[]});setM(...nextM());[2,1,3].forEach(gen)}}
+async function goAdmin(){await refresh();if(tk&&tk.e>Date.now()){loadLocal();
+  try{const r=await api('admin_state?id=eq.1&select=data',{auth:1});if(r[0]&&r[0].data&&r[0].data.P)applyState(r[0].data);cOK=1}catch(e){S.cerr=e.message}
+  S.view='m';S.tab='gen';render();ldInb()}else{S.view='L';render()}}
 async function loadPub(k){const r=await api('published?key=eq.'+k+'&select=data');if(!r[0])return;const d=r[0].data;setM(d.y,d.m);S.hol=d.hol;S.hl=d.hl;S.fillSet=d.fillSet;S.G=d.G;S.P=d.P;S.sel=k}
 async function loadCfg(){try{const c=await api('published?key=eq.config&select=data');if(c[0]){S.st=c[0].data.st;S.ros=c[0].data.P;S.cur=S.sst=S.st[0].id}
  const l=await api('published?select=key&key=neq.config&order=key.desc');S.mons=l.map(x=>x.key);if(S.mons[0])await loadPub(S.mons[0])}catch(e){S.err=e.message}}
