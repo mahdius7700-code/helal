@@ -84,7 +84,7 @@ const LOGO='<svg width="46" height="46" viewBox="0 0 48 48"><circle cx="24" cy="
 function g2j(gy,gm,gd){const g=[0,31,59,90,120,151,181,212,243,273,304,334];let jy=gy<=1600?0:979;gy-=gy<=1600?621:1600;const g2=gm>2?gy+1:gy;let d=365*gy+Math.floor((g2+3)/4)-Math.floor((g2+99)/100)+Math.floor((g2+399)/400)-80+gd+g[gm-1];jy+=33*Math.floor(d/12053);d%=12053;jy+=4*Math.floor(d/1461);d%=1461;if(d>365){jy+=Math.floor((d-1)/365);d=(d-1)%365}return[jy,d<186?1+Math.floor(d/31):7+Math.floor((d-186)/30),1+(d<186?d%31:(d-186)%30)]}
 function j2g(jy,jm,jd){jy+=1595;let d=-355668+365*jy+Math.floor(jy/33)*8+Math.floor((jy%33+3)/4)+jd+(jm<7?(jm-1)*31:(jm-7)*30+186);let gy=400*Math.floor(d/146097);d%=146097;if(d>36524){gy+=100*Math.floor(--d/36524);d%=36524;if(d>=365)d++}gy+=4*Math.floor(d/1461);d%=1461;if(d>365){gy+=Math.floor((d-1)/365);d=(d-1)%365}let gd=d+1;const a=[0,31,(gy%4==0&&gy%100!=0)||gy%400==0?29:28,31,30,31,30,31,31,30,31,30,31];let gm=0;for(;gm<13&&gd>a[gm];gm++)gd-=a[gm];return[gy,gm,gd]}
 const mlen=(y,m)=>m<7?31:m<12?30:(g2j(...j2g(y,12,30))[1]==12?30:29);
-const parse=s=>{const o=new Set();String(s||'').split(/[,،\s]+/).forEach(t=>{const m=t.match(/^(\d+)(?:-(\d+))?$/);if(m)for(let i=+m[1];i<=+(m[2]||m[1]);i++)o.add(i)});return o};
+const parse=s=>{const o=new Set();String(s||'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[–—_]/g,'-').split(/[,،\s\/]+/).flatMap(t=>(t.match(/-/g)||[]).length>1?t.split('-'):[t]).forEach(t=>{const m=t.match(/^(\d+)(?:-(\d+))?$/);if(m)for(let i=+m[1];i<=+(m[2]||m[1]);i++)o.add(i)});return o};
 const comp=s=>{const a=[...s].sort((x,y)=>x-y),o=[];for(let i=0;i<a.length;){let j=i;while(a[j+1]==a[j]+1)j++;o.push(j>i?a[i]+'-'+a[j]:a[i]);i=j+1}return o.join(',')};
 let nx=1;const mk=(name,g,o={})=>({id:nx++,name,g,set:0,sex:'m',amb:0,max:8,h48:0,days:{},prev:'',...o});
 const all=()=>({1:'1-31',2:'1-31'}),opd=()=>({3:'1-31'});
@@ -109,20 +109,18 @@ function cal(init,cb){let sel=parse(init),mode='t',rs=null;const m=document.crea
  <div class="cg">${WS.map(w=>`<i>${w}</i>`).join('')}${'<span></span>'.repeat(M.f)}${Array.from({length:M.len},(_,i)=>i+1).map(d=>`<b data-d="${d}" class="${off(d)?'f':''} ${sel.has(d)?'s':''}">${fa(d)}</b>`).join('')}</div>
  <div class="bar" style="justify-content:center"><button id="ok">تایید</button><button id="cl" class="g">پاک کردن</button></div></div>`};
  m.onclick=e=>{const t=e.target,d=+t.dataset.d;if(d){if(mode=='t')sel.has(d)?sel.delete(d):sel.add(d);else if(rs==null){rs=d;sel.add(d)}else{for(let i=Math.min(rs,d);i<=Math.max(rs,d);i++)sel.add(i);rs=null}draw()}else if(t.id=='mt'){mode='t';draw()}else if(t.id=='mr'){mode='r';rs=null;draw()}else if(t.id=='cl'){sel.clear();draw()}else if(t.id=='ok'){cb(comp(sel));m.remove()}else if(t==m)m.remove()};draw()}
-// سهم منصفانه: هر نفر به نسبت تعداد روزهایی که اعلام کرده شیفت می‌گیرد (با رعایت سقف)
-const MW=0.5,OW=1.1; // OW: ضریب کمی بیشتر برای پرسنل قدیمی
- // ضریب امدادگر نسبت به نجاتگر (امدادگر حدود نصف نجاتگر شیفت می‌گیرد)
-function share(pool,slots,R,cap){const T={};pool.forEach(p=>T[p.id]=0);let rest=pool.filter(p=>cap(p)>0&&R[p.id]>0),left=slots;
- while(rest.length&&left>0){const tot=rest.reduce((a,p)=>a+R[p.id],0),over=rest.filter(p=>left*R[p.id]/tot>=cap(p));
-  if(!over.length){rest.forEach(p=>T[p.id]=left*R[p.id]/tot);break}
-  over.forEach(p=>{T[p.id]=cap(p);left-=cap(p)});rest=rest.filter(p=>!over.includes(p))}return T}
+// سهم منصفانه (مثل برنامهٔ دستی): همه تقریباً برابر شیفت می‌گیرند؛ کسی که روز کمتری داده به اندازهٔ روزهایش.
+// ضریب قدیمی‌ها بیشتر و ضریب امدادگرها کمتر است (قابل تغییر در تنظیمات)
+function share(pool,slots,f,cap){const T={};pool.forEach(p=>T[p.id]=0);const act=pool.filter(p=>cap(p)>0&&f[p.id]>0);let lo=0,hi=1000;
+ for(let i=0;i<60;i++){const L=(lo+hi)/2,s=act.reduce((a,p)=>a+Math.min(cap(p),L*f[p.id]),0);if(s>slots)hi=L;else lo=L}
+ act.forEach(p=>T[p.id]=Math.min(cap(p),lo*f[p.id]));return T}
 function gen(sid){const t=st(sid).t,N=M.len,Hs=H(),C={},Cs={},AV={},OT={},own={},rs={},R={};
  S.P.forEach(p=>{C[p.id]=0;Cs[p.id]=0;AV[p.id]=new Set([...parse(p.days[sid])].filter(d=>d>=1&&d<=N));R[p.id]=AV[p.id].size;OT[p.id]=othDays(p.id,sid);own[p.id]=new Set(prevOff(p))});
  S.st.forEach(x=>{if(x.id!=sid){const G=S.G[x.id]||{};for(const d in G)for(const k in G[d])if(G[d][k]!=null)C[G[d][k]]=(C[G[d][k]]||0)+1}});
  const cap=p=>Math.min(R[p.id],Math.max(0,p.max-C[p.id]));let T={};
- if(t=='b'){const W={};S.P.forEach(p=>W[p.id]=R[p.id]*(p.g=='m'?MW:1)*(p.old?OW:1));T=share(S.P.filter(p=>!p.amb&&p.g!='o'),3*N+(S.fillSet?N:0),W,cap)}
+ if(t=='b'){const W={};S.P.forEach(p=>W[p.id]=(p.g=='m'?(S.mw??0.75):1)*(p.old?(S.ow??1.3):1));T=share(S.P.filter(p=>!p.amb&&p.g!='o'),3*N+(S.fillSet?N:0),W,cap)}
  else{let fd=0;for(let d=1;d<=N;d++)if(!(wd(d)==6||Hs.has(d)))fd++;
-  const W={};S.P.forEach(p=>W[p.id]=R[p.id]*(p.old?OW:1));Object.assign(T,share(S.P.filter(p=>p.g=='o'&&p.sex=='f'),2*fd,W,cap),share(S.P.filter(p=>p.g=='o'&&p.sex!='f'),2*N,W,cap))}
+  const W={};S.P.forEach(p=>W[p.id]=p.old?(S.ow??1.3):1);Object.assign(T,share(S.P.filter(p=>p.g=='o'&&p.sex=='f'),2*fd,W,cap),share(S.P.filter(p=>p.g=='o'&&p.sex!='f'),2*N,W,cap))}
  const left=(p,d)=>{let n=0;AV[p.id].forEach(x=>{if(x>d)n++});return n};
  const G=S.G[sid]={};
  for(let d=1;d<=N;d++){const row=G[d]={},used=new Set();let med=0;
@@ -179,7 +177,7 @@ ${t=='b'?`<td data-l="۴۸ ساعته"><input type="checkbox" ${p.h48?'checked':
 <td><button class="g" onclick="S.P=S.P.filter(x=>x.id!=${p.id});render()">حذف</button></td></tr>`;
  return `<div class="card"><h2>پرسنل ${sn()} – ${MN[M.m-1]} ${fa(M.y)}</h2><div class="sc"><table><thead><tr><th>نام</th><th>درجه</th>${t=='o'?'<th>جنسیت</th>':'<th>راننده آمبولانس</th><th>راننده ست</th>'}<th>روزهای درخواستی</th><th>ماه قبل</th><th>سقف</th><th>قدیمی</th>${t=='b'?'<th>۴۸ ساعته</th>':''}<th></th></tr></thead><tbody>${L.map(r).join('')}</tbody></table></div>
  <div class="bar" style="margin-top:8px"><button class="g" onclick="S.P.push(mk('نفر جدید','${t=='o'?'o':'n'}'));render()">+ افزودن نفر</button></div>
- <p class="note">روزها را تایپ کنید (مثل 1,5-9,20) یا با 📅 انتخاب کنید. راننده‌های آمبولانس ثابت فقط در همان ستون می‌آیند و الگوی ۲۴ ساعت کار، ۴۸ ساعت استراحت دارند. «ماه قبل» برای هشدار ۷۲ ساعت است. تیک «قدیمی» یعنی این نفر با روزهای برابر هرگز کمتر از نیروی جدید شیفت نمی‌گیرد. کسی که حتی یک روز اعلام کند حداقل یک شیفت می‌گیرد. در چیدمان خودکار، هر نفر به نسبت تعداد روزهایی که اعلام کرده شیفت می‌گیرد (و از سقفش بیشتر نمی‌شود).</p></div>`}
+ <p class="note">روزها را تایپ کنید (مثل 1,5-9,20) یا با 📅 انتخاب کنید. راننده‌های آمبولانس ثابت فقط در همان ستون می‌آیند و الگوی ۲۴ ساعت کار، ۴۸ ساعت استراحت دارند. «ماه قبل» برای هشدار ۷۲ ساعت است. تیک «قدیمی» یعنی این نفر با روزهای برابر هرگز کمتر از نیروی جدید شیفت نمی‌گیرد. کسی که حتی یک روز اعلام کند حداقل یک شیفت می‌گیرد. در چیدمان خودکار، همه تقریباً برابر شیفت می‌گیرند (کسی که روز کمتری داده، به اندازهٔ روزهایش) و از سقف بیشتر نمی‌شود. هر شیفت ۲ نجاتگر + ۱ امدادگر یا ۳ نجاتگر است. روزها را می‌توانید با فاصله، ویرگول یا خط تیره و با اعداد فارسی بنویسید.</p></div>`}
 function vGen(){const sid=S.cur;return `<div class="card"><h2>${sn()}</h2><div class="bar"><select onchange="chM(this.value,${M.y})">${MN.map((n,i)=>`<option value="${i+1}" ${i+1==M.m?'selected':''}>${n}</option>`).join('')}</select><input type="number" style="width:84px" value="${M.y}" onchange="chM(${M.m},this.value)"><span class="note">${fa(M.len)} روز – شروع ماه: ${WD[M.f]}</span></div>
 <div class="bar" style="margin-top:8px">تعطیلات رسمی: <input value="${S.hol}" style="width:130px" onchange="S.hol=this.value;render()"><button class="g" onclick="cal(S.hol,v=>{S.hol=v;render()})">📅</button></div>
 <div class="bar" style="margin-top:8px"><button onclick="gen(S.cur);render()">چیدمان خودکار</button><button class="g" onclick="sv()">ذخیره ماه</button><select onchange="ld(this.value)"><option value="">آرشیو…</option>${Object.keys(arc).map(k=>{const[y,m]=k.split('/');return `<option value="${k}">${MN[m-1]} ${fa(y)}</option>`}).join('')}</select><button class="g" onclick="window.print()">چاپ / PDF</button><button class="g" onclick="xl()">Excel</button><button onclick="pub()">انتشار برای پرسنل</button></div>
@@ -205,7 +203,10 @@ async function pub(){try{const P=S.P.map(p=>({id:p.id,name:p.name,g:p.g,sex:p.se
  await api('published?on_conflict=key',{m:'POST',auth:1,h:{Prefer:'resolution=merge-duplicates,return=minimal'},b:[{key:'config',data:{st:S.st,P}},{key,data:{y:M.y,m:M.m,hol:S.hol,hl:S.hl,fillSet:S.fillSet,G:S.G,P}}]});msg('لیست '+MN[M.m-1]+' '+fa(M.y)+' برای پرسنل منتشر شد.')}catch(e){msg('خطا در انتشار: '+e.message)}}
 function vSet(){const c=(k,l)=>`<label><input type="checkbox" ${S.hl[k]?'checked':''} onchange="S.hl.${k}=+this.checked;render()"> ${l}</label> `;
  return `<div class="card"><h2>هایلایت روزها در جدول‌ها</h2>${c('thu','پنجشنبه‌ها')}${c('fri','جمعه‌ها')}${c('hol','تعطیلات رسمی')}</div>
-<div class="card"><h2>چیدمان</h2><label><input type="checkbox" ${S.fillSet?'checked':''} onchange="S.fillSet=+this.checked"> پر کردن خودکار راننده ست نجات (پیش‌فرض خاموش)</label></div>
+<div class="card"><h2>چیدمان</h2><label><input type="checkbox" ${S.fillSet?'checked':''} onchange="S.fillSet=+this.checked"> پر کردن خودکار راننده ست نجات (پیش‌فرض خاموش)</label>
+<div class="bar" style="margin-top:8px">ضریب امدادگر نسبت به نجاتگر: <input type="number" step="0.05" min="0.5" max="1" style="width:80px" value="${S.mw??0.75}" onchange="S.mw=+this.value"></div>
+<div class="bar" style="margin-top:6px">ضریب پرسنل قدیمی: <input type="number" step="0.1" min="1" max="3" style="width:80px" value="${S.ow??1.3}" onchange="S.ow=+this.value"></div>
+<p class="note">همه تقریباً برابر شیفت می‌گیرند. ضریب امدادگر ۰٫۷۵ یعنی امدادگر حدود سه‌چهارم نجاتگر شیفت می‌گیرد. ضریب قدیمی ۱٫۳ یعنی قدیمی حدود ۳۰٪ بیشتر از جدید، تا جایی که روز داده باشد.</p></div>
 <div class="card"><h2>پایگاه‌ها</h2>${S.st.map(s=>`<div class="bar" style="margin-bottom:6px"><input value="${esc(s.n)}" onchange="st(${s.id}).n=this.value;render()"><select onchange="st(${s.id}).t=this.value;render()"><option value="b" ${s.t=='b'?'selected':''}>پایگاه</option><option value="o" ${s.t=='o'?'selected':''}>اپراتوری</option></select><button class="g" onclick="if(S.st.length>1){S.st=S.st.filter(x=>x.id!=${s.id});S.cur=S.st[0].id;render()}">حذف</button></div>`).join('')}<button class="g" onclick="S.st.push({id:nx++,n:'پایگاه جدید',t:'b'});render()">+ افزودن پایگاه</button></div>
 <div class="card"><h2>پشتیبان‌گیری</h2><p class="note">اطلاعات روی همین دستگاه ذخیره می‌شود. برای انتقال به دستگاه دیگر یا محافظت در برابر پاک شدن مرورگر، پشتیبان بگیرید.</p><div class="bar"><button class="g" onclick="bk()">دریافت پشتیبان</button><label class="note">بازیابی: <input type="file" accept=".json" onchange="rst(this.files[0])"></label></div></div>`}
 const reqN=p=>{let n=0;S.st.forEach(s=>n+=[...parse(p.days[s.id])].filter(d=>d<=M.len).length);return n};
@@ -244,7 +245,7 @@ function render(){$('app').innerHTML=S.view=='s'?vStaff():S.view=='L'?vLogin():s
  $('pr').innerHTML=`<h3 style="text-align:center">لیست کشیک امدادگران و نجاتگران – جمعیت هلال احمر شهرستان بوئین زهرا – ${sn()} – ${MN[M.m-1]} ${fa(M.y)}</h3><table>${tbl(S.cur,'p')}</table><p style="text-align:center;margin-top:20px">مسئول واحد امداد و نجات ............ &nbsp;&nbsp;&nbsp; رئیس جمعیت ............</p><div style="page-break-before:always"><h3 style="text-align:center">گزارش تعداد شیفت‌ها</h3><table>${rhead()}<tbody>${rrows('')}</tbody></table></div>`;
  persist()}
 // ذخیره: روی همین دستگاه + روی سرور (Supabase) تا از هر دستگاهی با حساب مدیر همان اطلاعات دیده شود
-const snap=()=>({P:S.P,st:S.st,G:S.G,hl:S.hl,fillSet:S.fillSet,hol:S.hol,pub:S.pub,cur:S.cur,y:M.y,m:M.m,nx,arc});
+const snap=()=>({mw:S.mw,ow:S.ow,P:S.P,st:S.st,G:S.G,hl:S.hl,fillSet:S.fillSet,hol:S.hol,pub:S.pub,cur:S.cur,y:M.y,m:M.m,nx,arc});
 let cT=null,cOK=0,cLd=0;
 // اگر اطلاعات این دستگاه با سرور فرق داشت، از مدیر بپرس کدام بماند (هیچ‌کدام خودکار پاک نمی‌شود)
 function choose(c){const cnt=z=>z.P.filter(p=>Object.values(p.days||{}).some(v=>v)).length;
@@ -272,7 +273,7 @@ async function api(path,o={}){const h={apikey:SB_KEY,'Content-Type':'application
 async function login(){try{const r=await fetch(SB_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:(u=>u.includes('@')?u:u+'@helal.example.com')($('em').value.trim().toLowerCase()),password:$('pw').value})}),j=await r.json();if(!r.ok)return msg('ورود ناموفق بود: '+(j.msg||j.error_description||j.message||r.status));saveTk(j);goAdmin()}catch(e){msg('خطا در اتصال: '+e.message)}}
 function logout(){tk=null;localStorage.removeItem('tk');location.reload()}
 const nextM=()=>{const n=new Date(),j=g2j(n.getFullYear(),n.getMonth()+1,n.getDate());return j[1]==12?[j[0]+1,1]:[j[0],j[1]+1]};
-function applyState(z){setM(z.y,z.m);Object.assign(S,{P:z.P,st:z.st,G:z.G||{},hl:z.hl||S.hl,fillSet:z.fillSet||0,inbox:[],hol:z.hol||'',pub:z.pub,cur:z.cur||z.st[0].id});nx=Math.max(z.nx||1,...z.P.map(p=>p.id+1),...z.st.map(s=>s.id+1));if(z.arc)arc=z.arc}
+function applyState(z){setM(z.y,z.m);Object.assign(S,{mw:z.mw??0.75,ow:z.ow??1.3,P:z.P,st:z.st,G:z.G||{},hl:z.hl||S.hl,fillSet:z.fillSet||0,inbox:[],hol:z.hol||'',pub:z.pub,cur:z.cur||z.st[0].id});nx=Math.max(z.nx||1,...z.P.map(p=>p.id+1),...z.st.map(s=>s.id+1));if(z.arc)arc=z.arc}
 function loadLocal(){let z=null;try{z=JSON.parse(localStorage.getItem('hp'))}catch(e){}
  if(z&&z.P)applyState(z);else{Object.assign(S,JSON.parse(DEF),{cur:2,G:{},fillSet:0,inbox:[]});setM(...nextM());[2,1,3].forEach(gen)}}
 async function goAdmin(){await refresh();if(tk&&tk.e>Date.now()){let hadLocal=0;try{hadLocal=!!localStorage.getItem('hp')}catch(e){}loadLocal();let c=null;
